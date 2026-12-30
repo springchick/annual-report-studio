@@ -1,0 +1,18 @@
+[package]
+name = "nbt-mcp"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "nianbaotong-mcp"
+path = "src/main.rs"
+
+[dependencies]
+nbt-core = { path = "../nbt-core" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }

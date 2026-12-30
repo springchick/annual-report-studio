@@ -1,0 +1,33 @@
+[package]
+name = "nbt-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+rusqlite = { version = "0.32", features = ["bundled", "functions"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip", "stream"] }
+futures-util = "0.3"
+sha2 = "0.10"
+hex = "0.4"
+regex = "1"
+jieba-rs = "0.7"
+pdfium-render = "0.8"
+ort = { version = "2.0.0-rc.15", features = ["ndarray"] }
+ndarray = "0.17"
+tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
+rust_xlsxwriter = "0.84"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+base64 = "0.22"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+ort = { version = "2.0.0-rc.15", features = ["ndarray", "directml"] }

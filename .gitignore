@@ -1,0 +1,36 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+dist-installer/
+target/
+src-tauri/target/
+
+# Downloaded large binaries & generated runtime binaries
+src-tauri/resources/pdfium.dll
+src-tauri/resources/onnxruntime*.dll
+src-tauri/resources/nianbaotong-mcp.exe
+src-tauri/resources/models/
+
+# Runtime data & SQLite
+data/
+pdfs/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.finpack
+*.xlsx
+
+# Local secrets & AI tool state (NEVER commit or bundle into installer)
+.env
+.env.local
+.env.*.local
+.updater-keys/
+dist-update/
+.deja/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
