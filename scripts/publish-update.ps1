@@ -1,6 +1,6 @@
 ﻿param(
     [string]$BaseUrl = "http://127.0.0.1:8787",
-    [string]$Notes = "年报通 v0.3.1：AI 投研智能体全面优化前缀上下文缓存命中（静态 system+tools、增量前缀、/compact 冻结摘要锚点、实时缓存命中率徽章）、默认全库跨公司对比与 / 斜杠指令菜单",
+    [string]$Notes = "年报通 v0.3.2：新增 DeepSeek 官方余额实时查询（/user/balance）、全链路峰谷阶梯 Token/费用消耗台账（含前缀缓存节省统计）、以及编译期内置更新源",
     [string]$KeyPath = ".updater-keys\nianbaotong.key",
     [string]$KeyPassword = "",
     [switch]$SkipBuild
