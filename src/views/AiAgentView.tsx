@@ -53,6 +53,7 @@ import {
   apiExportAgentSessionMarkdown,
   apiGetAgentSessionMessages,
   apiGetAgentSkillDoc,
+  apiGetApiUsageDashboard,
   apiListAgentSessions,
   apiListCompanyReports,
   apiListPlaybooks,
@@ -69,6 +70,7 @@ import type {
   AgentScopeMode,
   AgentSession,
   AgentSkillDoc,
+  ApiUsageDashboard,
   BBox,
   Citation,
   Company,
@@ -118,6 +120,7 @@ export function AiAgentView({
   const [renameDraft, setRenameDraft] = React.useState("");
   const [copiedMsgId, setCopiedMsgId] = React.useState<string | null>(null);
   const [slashIndex, setSlashIndex] = React.useState(0);
+  const [usageSummary, setUsageSummary] = React.useState<ApiUsageDashboard | null>(null);
 
   // Embedded right-side PDF bbox drawer
   const [showPdfDrawer, setShowPdfDrawer] = React.useState(false);
@@ -157,6 +160,7 @@ export function AiAgentView({
     void loadSessions();
     apiListPlaybooks().then(setPlaybooks).catch(() => {});
     apiGetAgentSkillDoc().then(setSkillDoc).catch(() => {});
+    apiGetApiUsageDashboard().then(setUsageSummary).catch(() => {});
   }, [loadSessions]);
 
   React.useEffect(() => {
@@ -211,6 +215,7 @@ export function AiAgentView({
     onAgentRunFinished((ev) => {
       if (!alive) return;
       void loadSessions();
+      apiGetApiUsageDashboard().then(setUsageSummary).catch(() => {});
       if (ev.session_id === activeSessionIdRef.current) {
         void loadMessages(ev.session_id);
       }
@@ -679,6 +684,24 @@ export function AiAgentView({
               })
             )}
           </div>
+
+          {/* Compact Today Cost & Cache Savings Footer Pill */}
+          {usageSummary && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title="点击前往设置查看实时余额与完整账单"
+              className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/75 px-2.5 py-2 text-[10.5px] transition-colors hover:border-[var(--status-safe)]"
+            >
+              <span className="inline-flex items-center gap-1 text-[var(--fg-secondary)] tabular-nums">
+                <Zap className="h-3 w-3 text-[var(--status-safe)]" />
+                <span>今日 ¥{usageSummary.today.estimated_cost_cny.toFixed(4)}</span>
+              </span>
+              <span className="font-mono text-[10px] text-[var(--status-safe)] tabular-nums">
+                省 ¥{usageSummary.today.cache_saved_cny.toFixed(4)}
+              </span>
+            </button>
+          )}
         </BentoCard>
       )}
 

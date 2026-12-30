@@ -1,3 +1,5 @@
+pub mod usage;
+
 use crate::models::{
     AppSettings, Citation, FinancialMetric, LlmConnectivityResult, QaResult, ResolvedEndpoint,
     SearchHit,
@@ -294,6 +296,9 @@ async fn call_openai_compatible_text(
     )
     .await?;
 
+    let stats = parse_llm_usage(&json);
+    usage::record_usage_auto(&endpoint.provider, &endpoint.model, &stats);
+
     let content = json
         .pointer("/choices/0/message/content")
         .and_then(|v| v.as_str())
@@ -331,6 +336,8 @@ async fn call_gemini_text(
 
     let json =
         post_with_retry_json(client, &url, None, &body, retry, breaker, "Gemini API").await?;
+    let stats = parse_llm_usage(&json);
+    usage::record_usage_auto(&endpoint.provider, &endpoint.model, &stats);
     let text = json
         .pointer("/candidates/0/content/parts/0/text")
         .and_then(|v| v.as_str())
@@ -1179,6 +1186,7 @@ pub async fn call_llm_with_tools(
         let resp =
             post_with_retry_json(&client, &url, None, &body, retry, breaker, "Gemini API").await?;
         let usage = parse_llm_usage(&resp);
+        usage::record_usage_auto(&endpoint.provider, &endpoint.model, &usage);
         let parts = resp
             .pointer("/candidates/0/content/parts")
             .and_then(|v| v.as_array())
@@ -1302,6 +1310,7 @@ pub async fn call_llm_with_tools(
     .await?;
 
     let usage = parse_llm_usage(&resp);
+    usage::record_usage_auto(&endpoint.provider, &endpoint.model, &usage);
     let msg = resp
         .pointer("/choices/0/message")
         .ok_or_else(|| anyhow!("API 响应缺少 choices[0].message"))?;

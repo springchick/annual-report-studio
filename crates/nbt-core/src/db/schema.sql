@@ -329,3 +329,21 @@ CREATE TABLE IF NOT EXISTS agent_messages (
 );
 
 CREATE INDEX IF NOT EXISTS idx_agent_messages_session ON agent_messages(session_id, created_at ASC);
+
+-- Phase 2.6: Local API Usage & Peak/Off-Peak Cost Ledger
+CREATE TABLE IF NOT EXISTS api_usage_logs (
+    id TEXT PRIMARY KEY,
+    module TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    prompt_tokens INTEGER NOT NULL DEFAULT 0,
+    cached_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_miss_tokens INTEGER NOT NULL DEFAULT 0,
+    completion_tokens INTEGER NOT NULL DEFAULT 0,
+    is_off_peak INTEGER NOT NULL DEFAULT 0,
+    estimated_cost_cny REAL NOT NULL DEFAULT 0.0,
+    cache_saved_cny REAL NOT NULL DEFAULT 0.0,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_api_usage_created ON api_usage_logs(created_at DESC);

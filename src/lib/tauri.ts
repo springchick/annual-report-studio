@@ -8,6 +8,8 @@ import type {
   AgentSession,
   AgentSkillDoc,
   AgentStepEvent,
+  ApiBalanceSnapshot,
+  ApiUsageDashboard,
   AppSettings,
   AppUpdateCheckResult,
   AppUpdateProgressEvent,
@@ -294,6 +296,43 @@ export async function apiTestLlmConnection(
   settings: AppSettings,
 ): Promise<LlmConnectivityResult> {
   return invoke("test_llm_connection", { settings });
+}
+
+export async function apiGetApiUsageDashboard(): Promise<ApiUsageDashboard> {
+  if (!isTauri()) {
+    const empty = {
+      call_count: 0,
+      prompt_tokens: 0,
+      cached_tokens: 0,
+      cache_miss_tokens: 0,
+      completion_tokens: 0,
+      estimated_cost_cny: 0,
+      cache_saved_cny: 0,
+    };
+    return {
+      today: empty,
+      month: empty,
+      all_time: empty,
+      by_module: [],
+      recent_logs: [],
+      is_currently_off_peak: true,
+      pricing_tier_label: "空闲时段（DeepSeek 5折优惠）",
+      pricing_note: "",
+    };
+  }
+  return invoke("get_api_usage_dashboard");
+}
+
+export async function apiFetchApiBalance(
+  settingsOverride?: AppSettings | null,
+): Promise<ApiBalanceSnapshot> {
+  return invoke("fetch_api_balance", {
+    settingsOverride: settingsOverride ?? null,
+  });
+}
+
+export async function apiClearApiUsageLogs(): Promise<void> {
+  return invoke("clear_api_usage_logs");
 }
 
 export async function apiGetAppSettings(): Promise<AppSettings> {

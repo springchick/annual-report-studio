@@ -10,6 +10,7 @@ use nbt_core::agent::{
     list_agent_sessions as db_list_sessions, prepare_agent_turn,
     rename_agent_session as db_rename_session, run_agent_turn_for_db_path,
 };
+use nbt_core::llm::usage::with_usage_module;
 use nbt_core::llm::RetryPolicy;
 use nbt_core::models::{
     AgentMessage, AgentRunFinishedEvent, AgentSendAccepted, AgentSendRequest, AgentSession,
@@ -99,11 +100,14 @@ pub async fn compact_agent_session(
     session_id: String,
 ) -> Result<AgentSession, String> {
     let db_path = state.db_path.clone();
-    compact_agent_session_for_db_path(
-        &db_path,
-        &session_id,
-        RetryPolicy::default(),
-        default_global_breaker(),
+    with_usage_module(
+        "compact",
+        compact_agent_session_for_db_path(
+            &db_path,
+            &session_id,
+            RetryPolicy::default(),
+            default_global_breaker(),
+        ),
     )
     .await
     .map_err(|e| e.to_string())
@@ -152,18 +156,21 @@ pub async fn send_agent_message(
 
     tauri::async_runtime::spawn(async move {
         let app_step = app_clone.clone();
-        let res = run_agent_turn_for_db_path(
-            &db_path,
-            embedder,
-            &sid_bg,
-            &mid_bg,
-            &req_clone,
-            cancel_flag,
-            RetryPolicy::default(),
-            default_global_breaker(),
-            move |ev: AgentStepEvent| {
-                let _ = app_step.emit("agent-step-event", &ev);
-            },
+        let res = with_usage_module(
+            "agent",
+            run_agent_turn_for_db_path(
+                &db_path,
+                embedder,
+                &sid_bg,
+                &mid_bg,
+                &req_clone,
+                cancel_flag,
+                RetryPolicy::default(),
+                default_global_breaker(),
+                move |ev: AgentStepEvent| {
+                    let _ = app_step.emit("agent-step-event", &ev);
+                },
+            ),
         )
         .await;
 

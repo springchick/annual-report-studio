@@ -392,3 +392,86 @@ async fn test_agent_offline_fallback_and_legacy_qa_migration() {
 
     let _ = std::fs::remove_dir_all(db_path.parent().unwrap());
 }
+
+#[test]
+fn test_deepseek_peak_offpeak_cost_calculation_and_balance_parsing() {
+    use chrono::TimeZone;
+    use nbt_core::llm::usage::{
+        clear_api_usage_logs, estimate_usage_cost_cny, is_deepseek_off_peak_beijing,
+        parse_deepseek_balance_json, query_api_usage_dashboard, record_api_usage,
+    };
+    use nbt_core::llm::LlmUsageStats;
+
+    // 2026-12-30 is Wednesday.
+    // UTC 02:30 -> Beijing 10:30 (weekday morning peak -> NOT off-peak)
+    let bj_peak = chrono::Utc.with_ymd_and_hms(2026, 12, 30, 2, 30, 0).unwrap();
+    assert!(!is_deepseek_off_peak_beijing(bj_peak));
+
+    // UTC 04:30 -> Beijing 12:30 (lunch break -> off-peak 50%)
+    let bj_lunch = chrono::Utc.with_ymd_and_hms(2026, 12, 30, 4, 30, 0).unwrap();
+    assert!(is_deepseek_off_peak_beijing(bj_lunch));
+
+    // UTC 14:00 -> Beijing 22:00 (evening -> off-peak 50%)
+    let bj_night = chrono::Utc.with_ymd_and_hms(2026, 12, 30, 14, 0, 0).unwrap();
+    assert!(is_deepseek_off_peak_beijing(bj_night));
+
+    // 2026-12-26 is Saturday -> off-peak all day
+    let bj_weekend = chrono::Utc.with_ymd_and_hms(2026, 12, 26, 2, 30, 0).unwrap();
+    assert!(is_deepseek_off_peak_beijing(bj_weekend));
+
+    // deepseek-flash peak: 1M hit = ¥0.04, 1M miss = ¥2.00, 1M out = ¥8.00
+    let usage = LlmUsageStats {
+        prompt_tokens: 1_000_000,
+        cached_tokens: 800_000,
+        completion_tokens: 100_000,
+    };
+    let (peak_cost, peak_saved) = estimate_usage_cost_cny("deepseek", "deepseek-flash", &usage, false);
+    // 0.8*0.04 + 0.2*2.00 + 0.1*8.00 = 0.032 + 0.40 + 0.80 = 1.232 CNY
+    assert!((peak_cost - 1.232).abs() < 1e-6);
+    // saved = 0.8 * (2.00 - 0.04) = 1.568 CNY
+    assert!((peak_saved - 1.568).abs() < 1e-6);
+
+    // Off-peak is exact 50% discount
+    let (off_cost, off_saved) = estimate_usage_cost_cny("deepseek", "deepseek-flash", &usage, true);
+    assert!((off_cost - 0.616).abs() < 1e-6);
+    assert!((off_saved - 0.784).abs() < 1e-6);
+
+    // Official DeepSeek /user/balance response parsing
+    let bal = parse_deepseek_balance_json(
+        &json!({
+            "is_available": true,
+            "balance_infos": [{
+                "currency": "CNY",
+                "total_balance": "110.50",
+                "granted_balance": "10.50",
+                "topped_up_balance": "100.00"
+            }]
+        }),
+        "2026-12-30T14:55:00Z".to_string(),
+    )
+    .expect("parse deepseek balance");
+    assert!(bal.supported);
+    assert_eq!(bal.is_available, Some(true));
+    assert_eq!(bal.total_balance, Some(110.50));
+    assert_eq!(bal.granted_balance, Some(10.50));
+    assert_eq!(bal.topped_up_balance, Some(100.00));
+
+    // SQLite usage recording & dashboard aggregation
+    let db_path = make_temp_db("usage_ledger");
+    let conn = open_database(&db_path).expect("open db");
+    record_api_usage(&conn, "agent", "deepseek", "deepseek-flash", &usage).expect("rec 1");
+    record_api_usage(&conn, "matrix", "deepseek", "deepseek-flash", &usage).expect("rec 2");
+    let dash = query_api_usage_dashboard(&conn).expect("dashboard");
+    assert_eq!(dash.today.call_count, 2);
+    assert_eq!(dash.all_time.call_count, 2);
+    assert_eq!(dash.by_module.len(), 2);
+    assert_eq!(dash.recent_logs.len(), 2);
+    assert!(dash.all_time.estimated_cost_cny > 0.0);
+    assert!(dash.all_time.cache_saved_cny > 0.0);
+
+    clear_api_usage_logs(&conn).expect("clear logs");
+    let dash_after = query_api_usage_dashboard(&conn).expect("dashboard after clear");
+    assert_eq!(dash_after.all_time.call_count, 0);
+
+    let _ = std::fs::remove_dir_all(db_path.parent().unwrap());
+}

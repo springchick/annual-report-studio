@@ -32,6 +32,7 @@ pub fn run() {
 
             let conn = open_database(&db_path)?;
             let _ = seed_popular_stocks_if_empty(&conn);
+            nbt_core::llm::usage::set_usage_sink_db_path(db_path.clone());
 
             let shared_embedder: Arc<Mutex<Option<Arc<nbt_core::rag::embedder::LocalEmbedder>>>> =
                 Arc::new(Mutex::new(None));
@@ -114,6 +115,9 @@ pub fn run() {
             commands::get_embedder_status,
             commands::test_local_embedding,
             commands::test_llm_connection,
+            commands::get_api_usage_dashboard,
+            commands::fetch_api_balance,
+            commands::clear_api_usage_logs,
             commands::get_financial_metrics,
             commands::save_verified_metric,
             commands::enqueue_metrics_extraction,

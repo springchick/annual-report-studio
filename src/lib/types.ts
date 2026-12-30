@@ -749,3 +749,77 @@ export interface AgentSkillDoc {
   forbidden_actions: string[];
   markdown: string;
 }
+
+// ============================================================================
+// Phase 2.6 Shared Types: API Balance & Local Token/Cost Ledger
+// ============================================================================
+
+export interface ApiBalanceItem {
+  currency: string;
+  total_balance: number;
+  granted_balance: number;
+  topped_up_balance: number;
+}
+
+export interface ApiBalanceSnapshot {
+  supported: boolean;
+  provider: string;
+  source_label: string;
+  is_available: boolean | null;
+  currency: string;
+  total_balance: number | null;
+  granted_balance: number | null;
+  topped_up_balance: number | null;
+  total_quota: number | null;
+  used_quota: number | null;
+  balances: ApiBalanceItem[];
+  fetched_at: string;
+  note: string | null;
+}
+
+export interface ApiUsageBucket {
+  call_count: number;
+  prompt_tokens: number;
+  cached_tokens: number;
+  cache_miss_tokens: number;
+  completion_tokens: number;
+  estimated_cost_cny: number;
+  cache_saved_cny: number;
+}
+
+export interface ApiUsageModuleBreakdown {
+  module: string;
+  label: string;
+  call_count: number;
+  total_tokens: number;
+  cached_tokens: number;
+  estimated_cost_cny: number;
+  cache_saved_cny: number;
+}
+
+export interface ApiUsageLogItem {
+  id: string;
+  module: string;
+  module_label: string;
+  provider: string;
+  model: string;
+  prompt_tokens: number;
+  cached_tokens: number;
+  cache_miss_tokens: number;
+  completion_tokens: number;
+  is_off_peak: boolean;
+  estimated_cost_cny: number;
+  cache_saved_cny: number;
+  created_at: string;
+}
+
+export interface ApiUsageDashboard {
+  today: ApiUsageBucket;
+  month: ApiUsageBucket;
+  all_time: ApiUsageBucket;
+  by_module: ApiUsageModuleBreakdown[];
+  recent_logs: ApiUsageLogItem[];
+  is_currently_off_peak: boolean;
+  pricing_tier_label: string;
+  pricing_note: string;
+}

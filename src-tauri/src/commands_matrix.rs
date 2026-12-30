@@ -3,6 +3,7 @@
 use crate::commands::AppState;
 use chrono::Utc;
 use nbt_core::db::{load_effective_app_settings, open_database};
+use nbt_core::llm::usage::with_usage_module;
 use nbt_core::llm::{global_breaker, RetryPolicy};
 use nbt_core::matrix;
 use nbt_core::models::{
@@ -151,15 +152,18 @@ pub async fn start_matrix_run(
                 }
 
                 // Execute RAG retrieval + LLM/offline synthesis
-                let result_cell = match matrix::execute_matrix_cell(
-                    &db_c,
-                    emb_c,
-                    running_cell.clone(),
-                    &row_desc,
-                    &col_desc,
-                    &settings_c,
-                    RetryPolicy::default(),
-                    global_breaker(),
+                let result_cell = match with_usage_module(
+                    "matrix",
+                    matrix::execute_matrix_cell(
+                        &db_c,
+                        emb_c,
+                        running_cell.clone(),
+                        &row_desc,
+                        &col_desc,
+                        &settings_c,
+                        RetryPolicy::default(),
+                        global_breaker(),
+                    ),
                 )
                 .await
                 {
@@ -279,15 +283,18 @@ pub async fn retry_matrix_cell(
     let db_path = state.db_path.clone();
     let embedder = state.get_or_load_embedder();
 
-    let updated = match matrix::execute_matrix_cell(
-        &db_path,
-        embedder,
-        target_cell.clone(),
-        &row_desc,
-        &col_desc,
-        &settings,
-        RetryPolicy::default(),
-        global_breaker(),
+    let updated = match with_usage_module(
+        "matrix",
+        matrix::execute_matrix_cell(
+            &db_path,
+            embedder,
+            target_cell.clone(),
+            &row_desc,
+            &col_desc,
+            &settings,
+            RetryPolicy::default(),
+            global_breaker(),
+        ),
     )
     .await
     {

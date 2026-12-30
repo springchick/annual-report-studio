@@ -937,3 +937,84 @@ pub struct AgentSkillDoc {
     pub forbidden_actions: Vec<String>,
     pub markdown: String,
 }
+
+// ============================================================================
+// Phase 2.6 Shared Models: API Balance & Token/Cost Usage Ledger
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApiBalanceItem {
+    pub currency: String,
+    pub total_balance: f64,
+    pub granted_balance: f64,
+    pub topped_up_balance: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApiBalanceSnapshot {
+    pub supported: bool,
+    pub provider: String,
+    pub source_label: String,
+    pub is_available: Option<bool>,
+    pub currency: String,
+    pub total_balance: Option<f64>,
+    pub granted_balance: Option<f64>,
+    pub topped_up_balance: Option<f64>,
+    pub total_quota: Option<f64>,
+    pub used_quota: Option<f64>,
+    #[serde(default)]
+    pub balances: Vec<ApiBalanceItem>,
+    pub fetched_at: String,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ApiUsageBucket {
+    pub call_count: u64,
+    pub prompt_tokens: u64,
+    pub cached_tokens: u64,
+    pub cache_miss_tokens: u64,
+    pub completion_tokens: u64,
+    pub estimated_cost_cny: f64,
+    pub cache_saved_cny: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApiUsageModuleBreakdown {
+    pub module: String,
+    pub label: String,
+    pub call_count: u64,
+    pub total_tokens: u64,
+    pub cached_tokens: u64,
+    pub estimated_cost_cny: f64,
+    pub cache_saved_cny: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApiUsageLogItem {
+    pub id: String,
+    pub module: String,
+    pub module_label: String,
+    pub provider: String,
+    pub model: String,
+    pub prompt_tokens: u64,
+    pub cached_tokens: u64,
+    pub cache_miss_tokens: u64,
+    pub completion_tokens: u64,
+    pub is_off_peak: bool,
+    pub estimated_cost_cny: f64,
+    pub cache_saved_cny: f64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApiUsageDashboard {
+    pub today: ApiUsageBucket,
+    pub month: ApiUsageBucket,
+    pub all_time: ApiUsageBucket,
+    pub by_module: Vec<ApiUsageModuleBreakdown>,
+    pub recent_logs: Vec<ApiUsageLogItem>,
+    pub is_currently_off_peak: bool,
+    pub pricing_tier_label: String,
+    pub pricing_note: String,
+}

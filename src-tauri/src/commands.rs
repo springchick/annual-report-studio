@@ -8,6 +8,10 @@ use nbt_core::db::{
 };
 use nbt_core::export::finpack::{export_finpack, import_finpack};
 use nbt_core::export::xlsx::export_company_xlsx;
+use nbt_core::llm::usage::{
+    clear_api_usage_logs as db_clear_api_usage_logs, fetch_remote_api_balance,
+    query_api_usage_dashboard as db_query_api_usage_dashboard, with_usage_module,
+};
 use nbt_core::llm::{
     format_metrics_context_summary, global_breaker, resolve_playbook_search_query,
     run_qa_with_citations_and_metrics, test_llm_connectivity, RetryPolicy,
@@ -196,17 +200,20 @@ pub async fn run_extraction_queue_worker(
 
         for (idx, rid) in job.report_ids.iter().enumerate() {
             let app_cb = app.clone();
-            let res = run_report_extraction_for_db_path(
-                &db_path,
-                rid,
-                RetryPolicy::default(),
-                global_breaker(),
-                &job.job_id,
-                idx + 1,
-                total,
-                move |ev| {
-                    let _ = app_cb.emit("metrics-extraction-progress", &ev);
-                },
+            let res = with_usage_module(
+                "metrics_l2",
+                run_report_extraction_for_db_path(
+                    &db_path,
+                    rid,
+                    RetryPolicy::default(),
+                    global_breaker(),
+                    &job.job_id,
+                    idx + 1,
+                    total,
+                    move |ev| {
+                        let _ = app_cb.emit("metrics-extraction-progress", &ev);
+                    },
+                ),
             )
             .await;
 
@@ -1726,6 +1733,37 @@ pub fn rerun_accounting_checks(
 ) -> Result<ReconciliationReport, String> {
     let conn = state.open_conn()?;
     run_accounting_checks_detailed(&conn, &company_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_api_usage_dashboard(
+    state: State<'_, AppState>,
+) -> Result<nbt_core::models::ApiUsageDashboard, String> {
+    let conn = state.open_conn()?;
+    db_query_api_usage_dashboard(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn fetch_api_balance(
+    state: State<'_, AppState>,
+    settings_override: Option<AppSettings>,
+) -> Result<nbt_core::models::ApiBalanceSnapshot, String> {
+    let settings = if let Some(mut s) = settings_override {
+        apply_dev_env_fallback(&mut s);
+        s
+    } else {
+        let conn = state.open_conn()?;
+        load_effective_app_settings(&conn).map_err(|e| e.to_string())?
+    };
+    fetch_remote_api_balance(&settings)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn clear_api_usage_logs(state: State<'_, AppState>) -> Result<(), String> {
+    let conn = state.open_conn()?;
+    db_clear_api_usage_logs(&conn).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

@@ -2,6 +2,7 @@ import * as React from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   CheckCircle2,
+  Coins,
   Copy,
   Cpu,
   DownloadCloud,
@@ -10,14 +11,20 @@ import {
   RefreshCw,
   ShieldAlert,
   Sparkles,
+  Trash2,
   Wifi,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { BentoCard } from "@/components/shared/BentoCard";
+import { formatTokenCompact } from "@/lib/agent-utils";
 import { applyApiKeyAutoDetect, applyProviderSwitch } from "@/lib/settings-helpers";
 import {
   apiCheckAppUpdate,
+  apiClearApiUsageLogs,
   apiExportCompanyFinpack,
+  apiFetchApiBalance,
+  apiGetApiUsageDashboard,
   apiGetAppSettings,
   apiGetEmbedderStatus,
   apiGetMcpConfigSnippet,
@@ -30,6 +37,8 @@ import {
   onAppUpdateProgress,
 } from "@/lib/tauri";
 import type {
+  ApiBalanceSnapshot,
+  ApiUsageDashboard,
   AppSettings,
   AppUpdateCheckResult,
   Company,
@@ -80,11 +89,47 @@ export function SettingsView({
   const [updateInfo, setUpdateInfo] = React.useState<AppUpdateCheckResult | null>(null);
   const [updatePct, setUpdatePct] = React.useState<number | null>(null);
 
+  const [usageDashboard, setUsageDashboard] = React.useState<ApiUsageDashboard | null>(null);
+  const [balance, setBalance] = React.useState<ApiBalanceSnapshot | null>(null);
+  const [fetchingBalance, setFetchingBalance] = React.useState(false);
+
+  const refreshUsageAndBalance = React.useCallback(
+    async (overrideSettings?: AppSettings | null, silent = false) => {
+      try {
+        const dash = await apiGetApiUsageDashboard();
+        setUsageDashboard(dash);
+      } catch {}
+      if (!isTauri()) return;
+      setFetchingBalance(true);
+      try {
+        const snap = await apiFetchApiBalance(overrideSettings ?? null);
+        setBalance(snap);
+        if (!silent && snap.supported && snap.total_balance !== null) {
+          toast.success(
+            `已刷新账户余额：${snap.currency === "USD" ? "$" : "¥"}${snap.total_balance.toFixed(2)}`,
+          );
+        }
+      } catch (err) {
+        if (!silent) {
+          toast.error(`查询余额失败：${String(err)}`);
+        }
+      } finally {
+        setFetchingBalance(false);
+      }
+    },
+    [],
+  );
+
   React.useEffect(() => {
-    apiGetAppSettings().then(setSettings).catch(() => {});
+    apiGetAppSettings()
+      .then((s) => {
+        setSettings(s);
+        void refreshUsageAndBalance(s, true);
+      })
+      .catch(() => {});
     apiGetEmbedderStatus().then(setStatus).catch(() => {});
     apiGetMcpConfigSnippet().then(setMcpSnippet).catch(() => {});
-  }, []);
+  }, [refreshUsageAndBalance]);
 
   React.useEffect(() => {
     if (!isTauri()) return;
@@ -608,6 +653,213 @@ export function SettingsView({
           </details>
         </BentoCard>
       </div>
+
+      {/* API Balance & Peak/Off-Peak Cost Ledger */}
+      <BentoCard padding="md" className="space-y-4 lg:col-span-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Coins className="h-4 w-4 text-[var(--status-safe)]" />
+            <div>
+              <h2 className="text-base font-semibold text-[var(--fg-primary)]">
+                API 余额与消耗台账
+              </h2>
+              <p className="text-xs text-[var(--fg-muted)]">
+                实时拉取 DeepSeek 官方余额（`/user/balance`），并按官方峰谷阶梯价精确统计本地每一次调用消耗与前缀缓存节省
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {usageDashboard && (
+              <span
+                className={
+                  usageDashboard.is_currently_off_peak
+                    ? "inline-flex items-center gap-1 rounded-full border border-[var(--status-safe)]/40 bg-[var(--status-safe-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--status-safe)]"
+                    : "inline-flex items-center gap-1 rounded-full border border-[var(--status-warn)]/40 bg-[var(--status-warn-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--status-warn)]"
+                }
+              >
+                <Zap className="h-3 w-3" />
+                <span>{usageDashboard.pricing_tier_label}</span>
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={fetchingBalance}
+              onClick={() => void refreshUsageAndBalance(settings, false)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--status-safe)]/40 bg-[var(--status-safe-soft)] px-3 text-xs font-medium text-[var(--status-safe)] hover:opacity-90 disabled:opacity-55"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${fetchingBalance ? "animate-spin" : ""}`} />
+              <span>{fetchingBalance ? "查询中…" : "刷新余额与消耗"}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Top 4 KPI Tiles: Remote Balance + Today / Month / All-Time Local Cost */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {/* Remote Live Balance */}
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/75 p-3.5">
+            <div className="flex items-center justify-between text-[11px] text-[var(--fg-muted)]">
+              <span>账户剩余可用余额</span>
+              <span className="font-mono text-[10px]">{balance?.currency || "CNY"}</span>
+            </div>
+            <div className="mt-1.5 font-mono text-2xl font-semibold text-[var(--status-safe)] tabular-nums">
+              {balance?.supported && balance.total_balance !== null
+                ? `${balance.currency === "USD" ? "$" : "¥"}${balance.total_balance.toFixed(2)}`
+                : "--"}
+            </div>
+            <div className="mt-1.5 text-[10.5px] text-[var(--fg-secondary)] tabular-nums">
+              {balance?.supported ? (
+                balance.topped_up_balance !== null || balance.granted_balance !== null ? (
+                  <span>
+                    充值 ¥{(balance.topped_up_balance ?? 0).toFixed(2)} · 赠送 ¥
+                    {(balance.granted_balance ?? 0).toFixed(2)}
+                  </span>
+                ) : balance.total_quota !== null ? (
+                  <span>
+                    总额 ${(balance.total_quota ?? 0).toFixed(2)} · 已用 $
+                    {(balance.used_quota ?? 0).toFixed(2)}
+                  </span>
+                ) : (
+                  <span>{balance.source_label}</span>
+                )
+              ) : (
+                <span className="text-[var(--fg-muted)]">
+                  {balance?.note || "点击右上角刷新远程余额"}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {(
+            [
+              { key: "today", title: "今日估算消耗", bucket: usageDashboard?.today },
+              { key: "month", title: "本月估算消耗", bucket: usageDashboard?.month },
+              { key: "all", title: "历史累计消耗", bucket: usageDashboard?.all_time },
+            ] as const
+          ).map(({ key, title, bucket }) => {
+            const totalTok = (bucket?.prompt_tokens ?? 0) + (bucket?.completion_tokens ?? 0);
+            const hitPct =
+              bucket && bucket.prompt_tokens > 0
+                ? Math.round((bucket.cached_tokens / bucket.prompt_tokens) * 100)
+                : 0;
+            return (
+              <div
+                key={key}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/75 p-3.5"
+              >
+                <div className="flex items-center justify-between text-[11px] text-[var(--fg-muted)]">
+                  <span>{title}</span>
+                  <span className="font-mono text-[10px] tabular-nums">
+                    {bucket?.call_count ?? 0} 次调用
+                  </span>
+                </div>
+                <div className="mt-1.5 font-mono text-2xl font-semibold text-[var(--fg-primary)] tabular-nums">
+                  ¥{(bucket?.estimated_cost_cny ?? 0).toFixed(4)}
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-[var(--fg-secondary)] tabular-nums">
+                  <span>{formatTokenCompact(totalTok)} tok</span>
+                  <span className="text-[var(--status-safe)]">
+                    缓存命中 {hitPct}% · 省 ¥{(bucket?.cache_saved_cny ?? 0).toFixed(4)}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Per-Module Breakdown + Collapsible Recent Call Logs */}
+        {usageDashboard && usageDashboard.by_module.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="text-[var(--fg-muted)]">分模块累计：</span>
+            {usageDashboard.by_module.map((m) => (
+              <span
+                key={m.module}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-0.5 text-[var(--fg-secondary)] tabular-nums"
+              >
+                <span className="font-medium text-[var(--fg-primary)]">{m.label}</span>
+                <span>{m.call_count}次</span>
+                <span className="font-mono text-[var(--status-safe)]">
+                  ¥{m.estimated_cost_cny.toFixed(4)}
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[var(--fg-muted)]">
+          <span>{usageDashboard?.pricing_note}</span>
+          {usageDashboard && usageDashboard.all_time.call_count > 0 && (
+            <button
+              type="button"
+              onClick={async () => {
+                await apiClearApiUsageLogs();
+                await refreshUsageAndBalance(settings, true);
+                toast.success("已清空本地消耗记录（不影响远程账户余额）");
+              }}
+              className="inline-flex items-center gap-1 text-[var(--fg-muted)] hover:text-[var(--status-danger)]"
+            >
+              <Trash2 className="h-3 w-3" />
+              <span>清空本地统计</span>
+            </button>
+          )}
+        </div>
+
+        {usageDashboard && usageDashboard.recent_logs.length > 0 && (
+          <details className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55 px-3 py-2 text-[11px]">
+            <summary className="cursor-pointer select-none font-medium text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]">
+              查看最近 {usageDashboard.recent_logs.length} 次 API 调用账单明细
+            </summary>
+            <div className="mt-2 max-h-56 overflow-auto">
+              <table className="w-full border-collapse text-left text-[10.5px] tabular-nums">
+                <thead>
+                  <tr className="border-b border-[var(--border-subtle)] text-[var(--fg-muted)]">
+                    <th className="py-1.5 pr-2 font-medium">模块</th>
+                    <th className="py-1.5 pr-2 font-medium">模型</th>
+                    <th className="py-1.5 pr-2 font-medium">缓存命中 / 未命中 / 输出</th>
+                    <th className="py-1.5 pr-2 font-medium">时段</th>
+                    <th className="py-1.5 pr-2 text-right font-medium">估算费用</th>
+                    <th className="py-1.5 text-right font-medium">缓存节省</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)]/60">
+                  {usageDashboard.recent_logs.map((log) => (
+                    <tr key={log.id} className="text-[var(--fg-secondary)]">
+                      <td className="py-1.5 pr-2 font-medium text-[var(--fg-primary)]">
+                        {log.module_label}
+                      </td>
+                      <td className="py-1.5 pr-2 font-mono text-[10px]">{log.model}</td>
+                      <td className="py-1.5 pr-2 font-mono text-[10px]">
+                        <span className="text-[var(--status-safe)]">
+                          {formatTokenCompact(log.cached_tokens)}
+                        </span>{" "}
+                        / {formatTokenCompact(log.cache_miss_tokens)} /{" "}
+                        {formatTokenCompact(log.completion_tokens)}
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        {log.is_off_peak ? (
+                          <span className="rounded bg-[var(--status-safe-soft)] px-1.5 py-0 text-[9.5px] text-[var(--status-safe)]">
+                            闲时5折
+                          </span>
+                        ) : (
+                          <span className="rounded bg-[var(--status-warn-soft)] px-1.5 py-0 text-[9.5px] text-[var(--status-warn)]">
+                            高峰
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-1.5 pr-2 text-right font-mono text-[var(--fg-primary)]">
+                        ¥{log.estimated_cost_cny.toFixed(5)}
+                      </td>
+                      <td className="py-1.5 text-right font-mono text-[var(--status-safe)]">
+                        ¥{log.cache_saved_cny.toFixed(5)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
+      </BentoCard>
 
       {/* MCP Config Snippet */}
       <BentoCard padding="md" className="space-y-3">
