@@ -572,7 +572,7 @@ export function SettingsView({
               </h2>
             </div>
             <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-0.5 font-mono text-[10px] text-[var(--fg-secondary)]">
-              当前 v0.3.3
+              当前 v0.3.4
             </span>
           </div>
           <p className="text-xs text-[var(--fg-muted)]">

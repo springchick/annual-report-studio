@@ -1,6 +1,6 @@
 ﻿param(
     [string]$BaseUrl = "http://127.0.0.1:8787",
-    [string]$Notes = "年报通 v0.3.3：`n- 无边框一体化标题栏：移除原生灰色应用栏，融合窗口拖拽、双击最大化与最小化/还原/关闭按钮，深浅主题浑然一体`n- 跨屏幕自适应 UI 缩放：启动时自动适配显示器 DPI 尺寸，拖动窗口大小时全局字体、间距与 PDF/AI 分栏实时平滑缩放`n- 启动更新弹窗：检测到签名新版本时自动居中弹出更新说明，支持查看更新日志、一键静默更新重启或稍后提醒",
+    [string]$Notes = "年报通 v0.3.4：`n- 专属安装/更新器视觉升级：替换默认 NSIS 图标与旧版蓝色圆球，定制年报通品牌窗口图标、页眉横幅、黑曜石侧边栏与底部版权文案`n- 修复更新清单编码：强制生成无 BOM 的标准 UTF-8 latest.json，兼容各版本 Windows PowerShell 发布`n- 同步包含 v0.3.3 无边框一体化标题栏、自适应窗口缩放与启动更新弹窗",
     [string]$KeyPath = ".updater-keys\nianbaotong.key",
     [string]$KeyPassword = "",
     [switch]$SkipBuild
