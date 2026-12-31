@@ -528,7 +528,7 @@ export function AiAgentView({
   );
 
   return (
-    <div className="flex h-[calc(100vh-116px)] min-h-[640px] gap-3">
+    <div className="flex h-[calc(100vh-5.5rem)] min-h-[420px] gap-3">
       {/* Left Collapsible Session & Guardrail Sidebar */}
       {sidebarOpen && (
         <BentoCard

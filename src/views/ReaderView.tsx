@@ -438,7 +438,7 @@ export function ReaderView({
   ).length;
 
   return (
-    <div className="flex h-[calc(100vh-116px)] min-h-[640px] flex-col gap-3">
+    <div className="flex h-[calc(100vh-5.5rem)] min-h-[420px] flex-col gap-3">
       {/* Compact Company Attribution Header + Optional API Key Banner */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-4 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">

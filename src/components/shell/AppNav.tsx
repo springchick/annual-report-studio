@@ -1,4 +1,5 @@
 import * as React from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { motion, useReducedMotion } from "motion/react";
 import { DropdownMenu } from "radix-ui";
 import {
@@ -10,14 +11,18 @@ import {
   HelpCircle,
   LayoutDashboard,
   LineChart,
+  Minus,
   Moon,
   Plus,
   Settings,
   Sparkles,
+  Square,
   Sun,
   TableProperties,
+  X,
 } from "lucide-react";
 import { cn, lightMeta } from "@/lib/format";
+import { isTauri } from "@/lib/tauri";
 import type { Company, WatchlistItem } from "@/lib/types";
 
 export type ViewId =
@@ -92,6 +97,62 @@ export function TopBar({
   const itemRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
   const [activeRect, setActiveRect] = React.useState<{ left: number; width: number } | null>(null);
   const hasAnimatedRef = React.useRef(false);
+  const [isMaximized, setIsMaximized] = React.useState(false);
+  const inTauri = isTauri();
+
+  React.useEffect(() => {
+    if (!inTauri) return;
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    const win = getCurrentWindow();
+
+    const syncMaximized = () => {
+      win
+        .isMaximized()
+        .then((val) => {
+          if (active) setIsMaximized(val);
+        })
+        .catch(() => {});
+    };
+
+    syncMaximized();
+    win
+      .onResized(() => {
+        syncMaximized();
+      })
+      .then((fn) => {
+        if (active) {
+          unlisten = fn;
+        } else {
+          fn();
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [inTauri]);
+
+  const handleMinimize = React.useCallback(() => {
+    if (!inTauri) return;
+    void getCurrentWindow().minimize().catch(() => {});
+  }, [inTauri]);
+
+  const handleToggleMaximize = React.useCallback(() => {
+    if (!inTauri) return;
+    void getCurrentWindow()
+      .toggleMaximize()
+      .then(() => getCurrentWindow().isMaximized())
+      .then((val) => setIsMaximized(val))
+      .catch(() => {});
+  }, [inTauri]);
+
+  const handleClose = React.useCallback(() => {
+    if (!inTauri) return;
+    void getCurrentWindow().close().catch(() => {});
+  }, [inTauri]);
 
   React.useLayoutEffect(() => {
     const measure = () => {
@@ -103,11 +164,17 @@ export function TopBar({
       }
     };
     measure();
+    window.addEventListener("resize", measure);
     const navEl = navRef.current;
-    if (!navEl || typeof ResizeObserver === "undefined") return;
+    if (!navEl || typeof ResizeObserver === "undefined") {
+      return () => window.removeEventListener("resize", measure);
+    }
     const ro = new ResizeObserver(measure);
     ro.observe(navEl);
-    return () => ro.disconnect();
+    return () => {
+      window.removeEventListener("resize", measure);
+      ro.disconnect();
+    };
   }, [activeView]);
 
   React.useEffect(() => {
@@ -131,32 +198,39 @@ export function TopBar({
 
   return (
     <header
+      data-tauri-drag-region
       className={cn(
-        "nbt-topbar-vt sticky top-0 z-40 h-16 border-b border-[var(--border-subtle)]",
-        "bg-[var(--bg-canvas)]/92 backdrop-blur-md",
+        "nbt-topbar-vt sticky top-0 z-40 h-14 select-none border-b border-[var(--border-subtle)]",
+        "bg-[var(--bg-canvas)]/94 backdrop-blur-md",
       )}
     >
-      <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-4 px-5">
-        {/* Brand */}
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="flex h-9 w-9 items-center justify-center rounded-[11px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)]">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <div
+        data-tauri-drag-region
+        className="mx-auto flex h-full max-w-[1680px] items-center justify-between gap-2 px-3 xl:gap-3 xl:px-5"
+      >
+        {/* Brand (draggable titlebar zone) */}
+        <div
+          data-tauri-drag-region
+          className="flex shrink-0 items-center gap-2.5 pr-1"
+        >
+          <div className="pointer-events-none flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)]">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <rect x="3" y="13" width="4" height="7" rx="1.2" fill="#34d399" />
               <rect x="10" y="9" width="4" height="11" rx="1.2" fill="#38bdf8" />
               <rect x="17" y="5" width="4" height="15" rx="1.2" fill="#a78bfa" />
               <path d="M5 10L12 6L19 2.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
             </svg>
           </div>
-          <div className="leading-tight">
-            <div className="flex items-center gap-2">
-              <span className="text-[15px] font-semibold tracking-tight text-[var(--fg-primary)]">
+          <div className="pointer-events-none leading-tight">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[0.92rem] font-semibold tracking-tight text-[var(--fg-primary)]">
                 年报通
               </span>
-              <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--fg-secondary)]">
+              <span className="hidden xl:inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-[0.62rem] font-medium text-[var(--fg-secondary)]">
                 LOCAL
               </span>
             </div>
-            <p className="text-[11px] text-[var(--fg-muted)]">估值与年报投研台</p>
+            <p className="hidden 2xl:block text-[0.68rem] text-[var(--fg-muted)]">估值与年报投研台</p>
           </div>
         </div>
 
@@ -164,7 +238,7 @@ export function TopBar({
         <nav
           ref={navRef}
           aria-label="主导航"
-          className="relative hidden md:flex items-center gap-1 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-1"
+          className="relative flex min-w-0 items-center gap-0.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-1 xl:gap-1"
         >
           {activeRect && (
             <motion.span
@@ -172,7 +246,7 @@ export function TopBar({
               initial={false}
               animate={{ x: activeRect.left, width: activeRect.width }}
               transition={spring}
-              className="pointer-events-none absolute top-1 left-0 h-[34px] rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)]"
+              className="pointer-events-none absolute top-1 left-0 h-8 rounded-[9px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)]"
             >
               <span
                 aria-hidden="true"
@@ -192,14 +266,17 @@ export function TopBar({
                 type="button"
                 onClick={() => onSelectView(item.id)}
                 className={cn(
-                  "relative z-10 inline-flex h-[34px] items-center gap-1.5 rounded-[10px] px-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors duration-150",
+                  "relative z-10 inline-flex h-8 items-center gap-1.5 rounded-[9px] px-2 xl:px-2.5 text-[0.78rem] font-medium whitespace-nowrap transition-colors duration-150",
                   active
                     ? "text-[var(--fg-primary)]"
                     : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]",
                 )}
               >
                 <Icon
-                  className={cn("h-4 w-4 shrink-0", active && "text-[var(--status-safe)]")}
+                  className={cn(
+                    "hidden min-[1060px]:inline-block h-3.5 w-3.5 shrink-0",
+                    active && "text-[var(--status-safe)]",
+                  )}
                   strokeWidth={1.75}
                 />
                 <span>{item.label}</span>
@@ -221,15 +298,15 @@ export function TopBar({
           })}
         </nav>
 
-        {/* Right Global Switcher, Help & Theme Switch */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Right Global Switcher, Utility Icons & Integrated Window Controls */}
+        <div className="flex shrink-0 items-center gap-1.5">
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
               <button
                 type="button"
                 title="点击快捷切换自选标的"
                 className={cn(
-                  "flex h-9 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-3 text-xs transition-colors",
+                  "flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2.5 text-xs transition-colors",
                   "hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-2)] focus:border-[var(--status-safe)] focus:outline-none",
                 )}
               >
@@ -241,10 +318,10 @@ export function TopBar({
                 />
                 {activeCompany ? (
                   <>
-                    <span className="max-w-[92px] truncate font-medium text-[var(--fg-primary)]">
+                    <span className="max-w-[5.5rem] truncate font-medium text-[var(--fg-primary)]">
                       {activeCompany.name}
                     </span>
-                    <span className="hidden sm:inline font-mono text-[var(--fg-muted)] tabular-nums">
+                    <span className="hidden lg:inline font-mono text-[var(--fg-muted)] tabular-nums">
                       {activeCompany.code}
                     </span>
                   </>
@@ -335,13 +412,13 @@ export function TopBar({
             title="设置与 MCP"
             aria-label="设置与 MCP"
             className={cn(
-              "inline-flex h-9 w-9 items-center justify-center rounded-[11px] border transition-colors",
+              "inline-flex h-8 w-8 items-center justify-center rounded-[10px] border transition-colors",
               activeView === "settings"
                 ? "border-[var(--status-safe)]/60 bg-[var(--status-safe-soft)] text-[var(--status-safe)]"
                 : "border-[var(--border-subtle)] bg-[var(--bg-surface-1)] text-[var(--fg-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]",
             )}
           >
-            <Settings className="h-4 w-4" />
+            <Settings className="h-3.5 w-3.5" />
           </button>
 
           <button
@@ -349,19 +426,85 @@ export function TopBar({
             onClick={onOpenOnboarding}
             title="查看新手引导"
             aria-label="查看新手引导"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
           >
-            <HelpCircle className="h-4 w-4" />
+            <HelpCircle className="h-3.5 w-3.5" />
           </button>
 
           <button
             type="button"
             onClick={onToggleTheme}
             title={theme === "dark" ? "切换浅色主题" : "切换深色主题"}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
+            aria-label={theme === "dark" ? "切换浅色主题" : "切换深色主题"}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
           >
-            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
           </button>
+
+          {inTauri && (
+            <>
+              <span
+                aria-hidden="true"
+                className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]"
+              />
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={handleMinimize}
+                  title="最小化"
+                  aria-label="最小化窗口"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--fg-secondary)] transition-colors hover:bg-[var(--bg-surface-2)] hover:text-[var(--fg-primary)]"
+                >
+                  <Minus className="h-3.5 w-3.5" strokeWidth={1.8} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleMaximize}
+                  title={isMaximized ? "还原窗口" : "最大化窗口"}
+                  aria-label={isMaximized ? "还原窗口" : "最大化窗口"}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--fg-secondary)] transition-colors hover:bg-[var(--bg-surface-2)] hover:text-[var(--fg-primary)]"
+                >
+                  {isMaximized ? (
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M5.5 3.5H12.5V10.5"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <rect
+                        x="3"
+                        y="5.5"
+                        width="7.5"
+                        height="7.5"
+                        rx="1.2"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                      />
+                    </svg>
+                  ) : (
+                    <Square className="h-3 w-3" strokeWidth={1.8} />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  title="关闭"
+                  aria-label="关闭窗口"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--fg-secondary)] transition-colors hover:bg-[#e81123] hover:text-white"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.8} />
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </header>

@@ -1,6 +1,6 @@
 ﻿param(
     [string]$BaseUrl = "http://127.0.0.1:8787",
-    [string]$Notes = "年报通 v0.3.2：新增 DeepSeek 官方余额实时查询（/user/balance）、全链路峰谷阶梯 Token/费用消耗台账（含前缀缓存节省统计）、以及编译期内置更新源",
+    [string]$Notes = "年报通 v0.3.3：`n- 无边框一体化标题栏：移除原生灰色应用栏，融合窗口拖拽、双击最大化与最小化/还原/关闭按钮，深浅主题浑然一体`n- 跨屏幕自适应 UI 缩放：启动时自动适配显示器 DPI 尺寸，拖动窗口大小时全局字体、间距与 PDF/AI 分栏实时平滑缩放`n- 启动更新弹窗：检测到签名新版本时自动居中弹出更新说明，支持查看更新日志、一键静默更新重启或稍后提醒",
     [string]$KeyPath = ".updater-keys\nianbaotong.key",
     [string]$KeyPassword = "",
     [switch]$SkipBuild

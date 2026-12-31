@@ -2,6 +2,7 @@ import * as React from "react";
 import { Toaster, toast } from "sonner";
 import { getViewIndex, TopBar, type ViewId } from "@/components/shell/AppNav";
 import { OnboardingModal } from "@/components/shared/OnboardingModal";
+import { UpdateModal } from "@/components/shared/UpdateModal";
 import { hasEffectiveLlmConfig } from "@/lib/settings-helpers";
 import { transitionView } from "@/lib/view-transition-nav";
 import {
@@ -20,7 +21,15 @@ import {
   onReportBatchProgress,
   onReportEmbeddingProgress,
 } from "@/lib/tauri";
-import type { AppSettings, BBox, Company, MajorEvent, WatchlistItem } from "@/lib/types";
+import type {
+  AppSettings,
+  AppUpdateCheckResult,
+  AppUpdateProgressEvent,
+  BBox,
+  Company,
+  MajorEvent,
+  WatchlistItem,
+} from "@/lib/types";
 import { WatchlistView } from "@/views/WatchlistView";
 import { ValuationView } from "@/views/ValuationView";
 import { ReaderView } from "@/views/ReaderView";
@@ -41,6 +50,11 @@ export function App() {
   const [activeCompany, setActiveCompany] = React.useState<Company | null>(null);
   const [appSettings, setAppSettings] = React.useState<AppSettings | null>(null);
   const [onboardingOpen, setOnboardingOpen] = React.useState(false);
+  const [availableUpdate, setAvailableUpdate] = React.useState<AppUpdateCheckResult | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = React.useState(false);
+  const [installingUpdate, setInstallingUpdate] = React.useState(false);
+  const [updateProgress, setUpdateProgress] = React.useState<AppUpdateProgressEvent | null>(null);
+  const [updateError, setUpdateError] = React.useState<string | null>(null);
   const [jumpTarget, setJumpTarget] = React.useState<{
     reportId: string;
     page: number;
@@ -271,70 +285,60 @@ export function App() {
     };
   }, []);
 
-  // Silent startup update check (uses built-in endpoint by default, or optional advanced override)
+  // Silent startup update check -> pops centered UpdateModal with release notes
   React.useEffect(() => {
     if (!isTauri() || !appSettings || startupUpdateCheckedRef.current) return;
     startupUpdateCheckedRef.current = true;
     const ep = appSettings.updater_endpoint?.trim() || null;
 
-    let unlistenUpdateProg: (() => void) | null = null;
     const timer = window.setTimeout(() => {
       apiCheckAppUpdate(ep)
         .then((res) => {
           if (!res.available) return;
-          const toastId = "nbt-app-update-available";
-          toast.info(`发现新版本 v${res.version}`, {
-            id: toastId,
-            description:
-              res.notes?.trim() ||
-              `当前 v${res.current_version}。将自动下载校验、静默替换并重启（保留 SQLite 与年报）。`,
-            duration: Infinity,
-            action: {
-              label: "更新并重启",
-              onClick: () => {
-                toast.loading(`正在下载 v${res.version} 更新包…`, {
-                  id: toastId,
-                  description: "签名校验通过后将静默覆盖并重启应用",
-                  duration: Infinity,
-                });
-                onAppUpdateProgress((p) => {
-                  if (p.stage === "installing") {
-                    toast.loading(`正在校验并静默安装 v${res.version}…`, {
-                      id: toastId,
-                      description: "即将自动重启",
-                      duration: Infinity,
-                    });
-                  } else if (typeof p.percent === "number") {
-                    toast.loading(`正在下载 v${res.version}（${p.percent}%）…`, {
-                      id: toastId,
-                      description: "完整保留本地 SQLite 与已入库年报",
-                      duration: Infinity,
-                    });
-                  }
-                }).then((fn) => {
-                  unlistenUpdateProg = fn;
-                });
-
-                apiInstallAppUpdate().catch((err) => {
-                  toast.error(`更新失败：${String(err)}`, {
-                    id: toastId,
-                    duration: 8000,
-                  });
-                });
-              },
-            },
-          });
+          setAvailableUpdate(res);
+          setUpdateError(null);
+          setUpdateProgress(null);
+          setUpdateModalOpen(true);
         })
         .catch(() => {
-          // Silent on startup when LAN update server is offline
+          // Silent on startup when update server is unreachable
         });
-    }, 1500);
+    }, 1000);
 
     return () => {
       window.clearTimeout(timer);
-      unlistenUpdateProg?.();
     };
   }, [appSettings]);
+
+  // Listen to updater download/install progress while UpdateModal is installing
+  React.useEffect(() => {
+    if (!isTauri() || !installingUpdate) return;
+    let unlisten: (() => void) | null = null;
+    onAppUpdateProgress((p) => {
+      setUpdateProgress(p);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, [installingUpdate]);
+
+  const handleInstallModalUpdate = React.useCallback(() => {
+    if (installingUpdate) return;
+    setInstallingUpdate(true);
+    setUpdateError(null);
+    setUpdateProgress({ stage: "downloading", percent: 0 });
+    apiInstallAppUpdate().catch((err) => {
+      setInstallingUpdate(false);
+      setUpdateError(`更新失败：${String(err)}`);
+    });
+  }, [installingUpdate]);
+
+  const handleRemindLater = React.useCallback(() => {
+    if (installingUpdate) return;
+    setUpdateModalOpen(false);
+  }, [installingUpdate]);
 
   const handleCloseOnboarding = React.useCallback(
     async (dontShowAgain: boolean) => {
@@ -379,7 +383,7 @@ export function App() {
         onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
       />
 
-      <main className="nbt-page-vt mx-auto max-w-[1600px] px-5 py-5">
+      <main className="nbt-page-vt mx-auto w-full max-w-[1680px] px-3.5 py-3.5 xl:px-5 xl:py-4">
         {activeView === "watchlist" && (
           <WatchlistView
             watchlist={watchlist}
@@ -474,6 +478,12 @@ export function App() {
             activeCompany={activeCompany}
             onRefreshAll={refreshAll}
             onSettingsSaved={(s) => setAppSettings(s)}
+            onUpdateAvailable={(res) => {
+              setAvailableUpdate(res);
+              setUpdateError(null);
+              setUpdateProgress(null);
+              setUpdateModalOpen(true);
+            }}
           />
         )}
       </main>
@@ -485,6 +495,16 @@ export function App() {
           void handleCloseOnboarding(dontShow);
           navigate("settings");
         }}
+      />
+
+      <UpdateModal
+        open={updateModalOpen && !onboardingOpen}
+        update={availableUpdate}
+        installing={installingUpdate}
+        progress={updateProgress}
+        error={updateError}
+        onUpdateNow={handleInstallModalUpdate}
+        onRemindLater={handleRemindLater}
       />
 
       <Toaster

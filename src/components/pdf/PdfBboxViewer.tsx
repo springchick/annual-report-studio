@@ -119,7 +119,7 @@ export function PdfBboxViewer({
         : "";
 
   return (
-    <div className="flex h-full min-h-[540px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface-1)]">
+    <div className="flex h-full min-h-[360px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface-1)]">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/60 px-3 py-2 text-xs">
         <div className="flex items-center gap-1.5">

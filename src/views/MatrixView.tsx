@@ -1245,7 +1245,7 @@ export function MatrixView({
                 tabIndex={0}
                 role="region"
                 aria-label="矩阵研究网格"
-                className="max-h-[calc(100vh-250px)] overflow-auto"
+                className="max-h-[calc(100vh-14.5rem)] overflow-auto"
               >
                 <table className="w-full border-collapse text-left text-xs">
                   <thead className="sticky top-0 z-20 bg-[var(--bg-surface-2)]">
@@ -1576,7 +1576,7 @@ export function MatrixView({
               </BentoCard>
 
               {/* Embedded PdfBboxViewer */}
-              <div className="relative h-[500px] min-h-[460px]">
+              <div className="relative h-[min(34rem,calc(100vh-17rem))] min-h-[360px]">
                 {loadingPdf && (
                   <div className="absolute inset-0 z-20 flex items-center justify-center rounded-[var(--radius-card)] bg-[var(--bg-canvas)]/75 text-xs text-[var(--fg-secondary)]">
                     正在加载原报 PDF...

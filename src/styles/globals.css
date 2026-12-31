@@ -86,6 +86,8 @@
 }
 
 html {
+  /* Fluid responsive UI scaling: scales cleanly with both window width & height across 1080p@125%/150% laptops to 4K monitors */
+  font-size: clamp(12.5px, calc(8.6px + 0.52 * min(1vw, 1.6vh)), 17px);
   scrollbar-gutter: stable;
 }
 

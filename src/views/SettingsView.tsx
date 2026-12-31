@@ -49,12 +49,14 @@ interface SettingsViewProps {
   activeCompany: Company | null;
   onRefreshAll: () => Promise<void>;
   onSettingsSaved?: (settings: AppSettings) => void;
+  onUpdateAvailable?: (update: AppUpdateCheckResult) => void;
 }
 
 export function SettingsView({
   activeCompany,
   onRefreshAll,
   onSettingsSaved,
+  onUpdateAvailable,
 }: SettingsViewProps) {
   const [settings, setSettings] = React.useState<AppSettings>({
     llm_provider: "none",
@@ -211,11 +213,16 @@ export function SettingsView({
       const res = await apiCheckAppUpdate(ep || null);
       setUpdateInfo(res);
       if (res.available) {
-        toast.info(`发现新版本 v${res.version}`, {
-          id: toastId,
-          description: res.notes || "点击卡片「立即下载并静默更新重启」完成签名校验升级",
-          duration: 6000,
-        });
+        toast.dismiss(toastId);
+        if (onUpdateAvailable) {
+          onUpdateAvailable(res);
+        } else {
+          toast.info(`发现新版本 v${res.version}`, {
+            id: toastId,
+            description: res.notes || "点击卡片「立即下载并静默更新重启」完成签名校验升级",
+            duration: 6000,
+          });
+        }
       } else {
         toast.success(`当前已是最新版本（v${res.current_version}）`, {
           id: toastId,
@@ -565,7 +572,7 @@ export function SettingsView({
               </h2>
             </div>
             <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-0.5 font-mono text-[10px] text-[var(--fg-secondary)]">
-              当前 v0.3.2
+              当前 v0.3.3
             </span>
           </div>
           <p className="text-xs text-[var(--fg-muted)]">
@@ -602,7 +609,9 @@ export function SettingsView({
                     </span>
                   </div>
                   {updateInfo.notes && (
-                    <p className="text-[11px] text-[var(--fg-secondary)]">{updateInfo.notes}</p>
+                    <p className="whitespace-pre-line text-[11px] leading-relaxed text-[var(--fg-secondary)]">
+                      {updateInfo.notes}
+                    </p>
                   )}
                   <button
                     type="button"

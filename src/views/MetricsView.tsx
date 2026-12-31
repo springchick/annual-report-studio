@@ -630,7 +630,7 @@ export function MetricsView({
               aria-label="财务指标台账"
               className={cn(
                 "overflow-auto",
-                showPdfPanel ? "max-h-[calc(100vh-260px)]" : "max-h-[calc(100vh-280px)]",
+                showPdfPanel ? "max-h-[calc(100vh-15rem)]" : "max-h-[calc(100vh-16rem)]",
               )}
             >
               <table className="nbt-metrics-table w-full text-left text-xs">
@@ -857,7 +857,7 @@ export function MetricsView({
                 </button>
               </div>
             </div>
-            <div className="h-[calc(100vh-305px)] min-h-[540px]">
+            <div className="h-[calc(100vh-17.5rem)] min-h-[380px]">
               <PdfBboxViewer
                 pdfBytes={pdfBytes}
                 pageNumber={previewPage}

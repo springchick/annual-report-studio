@@ -25,6 +25,18 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            // Fit initial window cleanly within current monitor's logical bounds (handles 1080p@125%/150% DPI screens)
+            if let Some(win) = app.get_webview_window("main") {
+                if let Ok(Some(monitor)) = win.current_monitor() {
+                    let scale = monitor.scale_factor().max(1.0);
+                    let logical_screen = monitor.size().to_logical::<f64>(scale);
+                    let target_w = 1380.0_f64.min((logical_screen.width * 0.92).max(900.0));
+                    let target_h = 860.0_f64.min((logical_screen.height * 0.88).max(600.0));
+                    let _ = win.set_size(tauri::LogicalSize::new(target_w, target_h));
+                    let _ = win.center();
+                }
+            }
+
             let data_dir = resolve_data_dir(app);
             let db_path = data_dir.join("app.sqlite");
             let pdfs_dir = data_dir.join("pdfs");
