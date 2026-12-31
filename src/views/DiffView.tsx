@@ -627,9 +627,9 @@ export function DiffView({
                     正在自动对齐章节与段落红绿 Diff...
                   </BentoCard>
                 ) : diffResult && diffResult.sections.length > 0 ? (
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
                     {/* Left Section Directory */}
-                    <BentoCard padding="sm" className="lg:col-span-4 xl:col-span-3">
+                    <BentoCard padding="sm" className="md:col-span-4 xl:col-span-3">
                       <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-[var(--fg-muted)]">
                         <span>对齐章节目录</span>
                         <span className="tabular-nums">{diffResult.sections.length} 章</span>
@@ -688,7 +688,7 @@ export function DiffView({
                     </BentoCard>
 
                     {/* Right Dual-Column Paragraph Diff Stream */}
-                    <div className="min-w-0 space-y-3 lg:col-span-8 xl:col-span-9">
+                    <div className="min-w-0 space-y-3 md:col-span-8 xl:col-span-9">
                       {activeSection && (
                         <BentoCard padding="sm" className="flex flex-wrap items-center justify-between gap-2">
                           <div>

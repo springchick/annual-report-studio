@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { BentoCard } from "@/components/shared/BentoCard";
+import { ResizableSplitPane } from "@/components/shared/ResizableSplitPane";
 import { PdfBboxViewer } from "@/components/pdf/PdfBboxViewer";
 import { cn } from "@/lib/format";
 import {
@@ -474,11 +475,17 @@ export function ReaderView({
         </div>
       </div>
 
-      {/* Main Split Workspace */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Left Research Pane */}
-        <div className="flex min-h-0 flex-col gap-3 lg:col-span-5">
-          <BentoCard padding="sm" className="flex items-center justify-between gap-2">
+      {/* Main Side-by-Side Resizable Split Workspace (works in both windowed & fullscreen modes) */}
+      <ResizableSplitPane
+        defaultLeftPct={42}
+        minLeftPct={24}
+        maxLeftPct={70}
+        storageKey="nbt_reader_split_left_pct_v1"
+        ariaLabel="调整左侧报告目录与右侧 PDF 预览窗口占比"
+        leftClassName="gap-3"
+        left={
+          <>
+          <BentoCard padding="sm" className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 text-xs">
               {(
                 [
@@ -1021,10 +1028,9 @@ export function ReaderView({
               </>
             )}
           </BentoCard>
-        </div>
-
-        {/* Right PDF.js Viewer */}
-        <div className="min-h-0 lg:col-span-7">
+          </>
+        }
+        right={
           <PdfBboxViewer
             pdfBytes={pdfBytes}
             pageNumber={pageNumber}
@@ -1034,8 +1040,8 @@ export function ReaderView({
             filterMode={pdfFilter}
             onFilterModeChange={onPdfFilterChange}
           />
-        </div>
-      </div>
+        }
+      />
     </div>
   );
 }

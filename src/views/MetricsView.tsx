@@ -619,10 +619,10 @@ export function MetricsView({
       <div
         className={cn(
           "grid grid-cols-1 gap-4",
-          showPdfPanel ? "lg:grid-cols-12" : "grid-cols-1",
+          showPdfPanel ? "md:grid-cols-12" : "grid-cols-1",
         )}
       >
-        <div className={cn(showPdfPanel ? "lg:col-span-6" : "col-span-1", "min-w-0")}>
+        <div className={cn(showPdfPanel ? "md:col-span-6" : "col-span-1", "min-w-0")}>
           <BentoCard padding="none" className="overflow-hidden">
             <div
               tabIndex={0}
@@ -824,7 +824,7 @@ export function MetricsView({
 
         {/* Side-by-side embedded PdfBboxViewer */}
         {showPdfPanel && (
-          <div className="flex min-h-0 flex-col gap-2 lg:col-span-6">
+          <div className="flex min-h-0 flex-col gap-2 md:col-span-6">
             <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-3 py-2 text-xs">
               <div className="truncate font-medium text-[var(--fg-primary)]">
                 {previewLabel ? `原表核对：${previewLabel}` : "原表预览（点击左侧任意指标数值跳页框选）"}

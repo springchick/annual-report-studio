@@ -1235,11 +1235,11 @@ export function MatrixView({
         <div
           className={cn(
             "grid grid-cols-1 gap-4",
-            selectedCell ? "lg:grid-cols-12" : "grid-cols-1",
+            selectedCell ? "md:grid-cols-12" : "grid-cols-1",
           )}
         >
           {/* Matrix Grid */}
-          <div className={cn(selectedCell ? "lg:col-span-7" : "col-span-1", "min-w-0")}>
+          <div className={cn(selectedCell ? "md:col-span-7" : "col-span-1", "min-w-0")}>
             <BentoCard padding="none" className="overflow-hidden">
               <div
                 tabIndex={0}
@@ -1431,7 +1431,7 @@ export function MatrixView({
 
           {/* Right Inspection Drawer + Embedded PdfBboxViewer */}
           {selectedCell && selectedRowDesc && selectedColDesc && (
-            <div className="flex min-h-0 flex-col gap-3 lg:col-span-5">
+            <div className="flex min-h-0 flex-col gap-3 md:col-span-5">
               <BentoCard padding="md" className="space-y-3">
                 {/* Drawer Header */}
                 <div className="flex items-start justify-between gap-2">
