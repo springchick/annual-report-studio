@@ -100,7 +100,8 @@ try {
 
     Write-Host "[4/4] 生成 latest.json -> $OutDir\latest.json"
     $ManifestPath = Join-Path $OutDir 'latest.json'
-    $Manifest | ConvertTo-Json -Depth 6 | Set-Content -Path $ManifestPath -Encoding UTF8
+    $JsonText = $Manifest | ConvertTo-Json -Depth 6
+    [System.IO.File]::WriteAllText($ManifestPath, $JsonText, [System.Text.UTF8Encoding]::new($false))
 
     Write-Host ""
     Write-Host "[done] 签名更新产物已就绪：" -ForegroundColor Green
