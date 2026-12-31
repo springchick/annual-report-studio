@@ -18,8 +18,8 @@ use nbt_core::llm::{
 };
 use nbt_core::market::cninfo::{
     download_pdf_to_dir, fetch_cninfo_stock_list_online, fetch_major_events_for_company,
-    fetch_periodic_reports_online, list_major_events as db_list_events, save_cninfo_stock_list,
-    save_major_events, search_stocks_local,
+    fetch_periodic_reports_online_with_org, list_major_events as db_list_events,
+    save_cninfo_stock_list, save_major_events, search_stocks_local,
 };
 use nbt_core::market::eastmoney::{
     fetch_dividend_history, fetch_realtime_quote, fetch_valuation_history, save_dividend_history,
@@ -609,10 +609,17 @@ pub async fn fetch_cninfo_reports(
     let types = report_types
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| vec!["annual".to_string()]);
-    let candidates = fetch_periodic_reports_online(&comp.code, comp.org_id.as_deref(), &types)
-        .await
-        .map_err(|e| e.to_string())?;
+    let (candidates, verified_org) =
+        fetch_periodic_reports_online_with_org(&comp.code, comp.org_id.as_deref(), &types)
+            .await
+            .map_err(|e| e.to_string())?;
     let conn = state.open_conn()?;
+    if comp.org_id.as_deref() != Some(verified_org.as_str()) {
+        let _ = conn.execute(
+            "UPDATE companies SET org_id = ?1 WHERE id = ?2",
+            rusqlite::params![verified_org, comp.id],
+        );
+    }
     let mut out = candidates;
     for c in &mut out {
         if let Ok(Some(rid)) = conn

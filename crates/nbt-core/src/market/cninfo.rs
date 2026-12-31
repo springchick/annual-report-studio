@@ -61,29 +61,44 @@ pub fn builtin_popular_stocks() -> Vec<(&'static str, &'static str, &'static str
         ("600519", "贵州茅台", "gzmt", "gssh0600519"),
         ("000858", "五粮液", "wly", "gssz0000858"),
         ("600036", "招商银行", "zsyh", "gssh0600036"),
-        ("601318", "中国平安", "zgpa", "gssh0601318"),
+        ("601318", "中国平安", "zgpa", "9900002221"),
         ("600900", "长江电力", "cjdl", "gssh0600900"),
-        ("000333", "美的集团", "mdjt", "gssz0000333"),
-        ("601088", "中国神华", "zgsh", "gssh0601088"),
-        ("300750", "宁德时代", "ndsd", "9900035342"),
-        ("002594", "比亚迪", "byd", "gssz0002594"),
+        ("000333", "美的集团", "mdjt", "9900005965"),
+        ("601088", "中国神华", "zgsh", "9900003701"),
+        ("300750", "宁德时代", "ndsd", "GD165627"),
+        ("002594", "比亚迪", "byd", "gshk0001211"),
         ("600887", "伊利股份", "ylgf", "gssh0600887"),
-        ("601899", "紫金矿业", "zjky", "gssh0601899"),
+        ("601899", "紫金矿业", "zjky", "9900004143"),
         ("000651", "格力电器", "gldq", "gssz0000651"),
         ("600276", "恒瑞医药", "hryy", "gssh0600276"),
-        ("603288", "海天味业", "htwy", "gssh0603288"),
-        ("601398", "工商银行", "gsyh", "gssh0601398"),
-        ("601288", "农业银行", "nyyh", "gssh0601288"),
+        ("603288", "海天味业", "htwy", "9900023228"),
+        ("601398", "工商银行", "gsyh", "jjxt0000019"),
+        ("601288", "农业银行", "nyyh", "jjxt0000020"),
         ("000001", "平安银行", "payh", "gssz0000001"),
         ("600030", "中信证券", "zxzq", "gssh0600030"),
-        ("601888", "中国中免", "zgzm", "gssh0601888"),
-        ("002415", "海康威视", "hkws", "gssz0002415"),
+        ("601888", "中国中免", "zgzm", "9900008313"),
+        ("002415", "海康威视", "hkws", "9900012688"),
     ]
+}
+
+/// Repair any previously seeded popular stocks that carried guessed `gssh/gssz` orgIds
+/// (e.g. Zijin Mining 601899 had `gssh0601899` instead of CNINFO's real `9900004143`).
+pub fn repair_builtin_org_ids(conn: &Connection) -> Result<usize> {
+    let mut repaired = 0usize;
+    for (code, _name, _pinyin, real_org_id) in builtin_popular_stocks() {
+        let changed = conn.execute(
+            "UPDATE companies SET org_id = ?1 WHERE code = ?2 AND (org_id IS NULL OR org_id != ?1)",
+            params![real_org_id, code],
+        )?;
+        repaired += changed;
+    }
+    Ok(repaired)
 }
 
 pub fn seed_popular_stocks_if_empty(conn: &Connection) -> Result<()> {
     let count: i64 = conn.query_row("SELECT COUNT(*) FROM companies", [], |r| r.get(0))?;
     if count > 0 {
+        let _ = repair_builtin_org_ids(conn);
         return Ok(());
     }
     let now = Utc::now().to_rfc3339();
@@ -266,7 +281,7 @@ fn strip_html_tags(s: &str) -> String {
 
 pub fn extract_fiscal_year(title: &str) -> Option<i32> {
     static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r"(20\d{2})\s*年?年度报告").unwrap());
+    let re = RE.get_or_init(|| Regex::new(r"(20\d{2})\s*年?(?:年度报告|年报报告|年报)").unwrap());
     re.captures(title)
         .and_then(|c| c.get(1))
         .and_then(|m| m.as_str().parse::<i32>().ok())
@@ -277,6 +292,8 @@ fn is_noise_announcement_title(title: &str) -> bool {
         "摘要",
         "英文版",
         "英文",
+        "H股市场公告",
+        "海外监管公告",
         "取消",
         "更正公告",
         "更正说明",
@@ -346,7 +363,8 @@ pub fn detect_report_type_and_year(title: &str) -> Option<(&'static str, i32)> {
         return Some(("semi_annual", y));
     }
 
-    let ann_re = ANN_RE.get_or_init(|| Regex::new(r"(20\d{2})\s*年?年度报告").unwrap());
+    let ann_re = ANN_RE
+        .get_or_init(|| Regex::new(r"(20\d{2})\s*年?(?:年度报告|年报报告|年报)").unwrap());
     if let Some(c) = ann_re.captures(&clean) {
         if clean.contains("半年度") || clean.contains("季度") {
             return None;
@@ -466,81 +484,90 @@ pub fn filter_annual_report_candidates(
     filter_periodic_report_candidates(raw_items, &["annual"])
 }
 
+#[derive(Debug, Deserialize)]
+struct TopSearchItem {
+    code: Option<String>,
+    #[serde(rename = "orgId")]
+    org_id: Option<String>,
+    category: Option<String>,
+}
+
+/// Authoritatively resolve a stock's CNINFO `orgId` online:
+/// 1) `szse_stock.json` full A-share directory
+/// 2) fallback to `topSearch/query` (handles newly listed stocks & edge cases)
+pub async fn resolve_org_id_online(code: &str) -> Result<String> {
+    let clean = code.trim();
+    let client = http_client()?;
+
+    if let Ok(resp) = client
+        .get("https://www.cninfo.com.cn/new/data/szse_stock.json")
+        .send()
+        .await
+    {
+        if let Ok(ok_resp) = resp.error_for_status() {
+            if let Ok(parsed) = ok_resp.json::<StockListResp>().await {
+                if let Some(id) = parsed
+                    .stock_list
+                    .into_iter()
+                    .find(|s| s.code.trim() == clean)
+                    .and_then(|s| s.org_id)
+                    .filter(|id| !id.trim().is_empty())
+                {
+                    return Ok(id);
+                }
+            }
+        }
+    }
+
+    if let Ok(resp) = client
+        .post("https://www.cninfo.com.cn/new/information/topSearch/query")
+        .header("Origin", "https://www.cninfo.com.cn")
+        .header(
+            "Referer",
+            "https://www.cninfo.com.cn/new/commonUrl/pageOfSearch?url=disclosure/list/search",
+        )
+        .form(&[("keyWord", clean), ("maxNum", "10")])
+        .send()
+        .await
+    {
+        if let Ok(ok_resp) = resp.error_for_status() {
+            if let Ok(items) = ok_resp.json::<Vec<TopSearchItem>>().await {
+                if let Some(id) = items
+                    .iter()
+                    .find(|s| {
+                        s.code.as_deref().map(str::trim) == Some(clean)
+                            && s.category.as_deref().map(|c| c.contains("A股")).unwrap_or(true)
+                    })
+                    .or_else(|| items.iter().find(|s| s.code.as_deref().map(str::trim) == Some(clean)))
+                    .and_then(|s| s.org_id.clone())
+                    .filter(|id| !id.trim().is_empty())
+                {
+                    return Ok(id);
+                }
+            }
+        }
+    }
+
+    Err(anyhow!("无法在巨潮资讯找到股票代码 {} 的 orgId", clean))
+}
+
 pub async fn resolve_org_id(code: &str, known_org_id: Option<&str>) -> Result<String> {
     if let Some(id) = known_org_id {
         if !id.trim().is_empty() {
             return Ok(id.to_string());
         }
     }
-    let client = http_client()?;
-    let resp: StockListResp = client
-        .get("https://www.cninfo.com.cn/new/data/szse_stock.json")
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
-    resp.stock_list
-        .into_iter()
-        .find(|s| s.code == code)
-        .and_then(|s| s.org_id)
-        .ok_or_else(|| anyhow!("无法在巨潮资讯找到股票代码 {} 的 orgId", code))
+    resolve_org_id_online(code).await
 }
 
-pub async fn fetch_periodic_reports_online(
+async fn query_cninfo_periodic_raw(
+    client: &Client,
     code: &str,
-    org_id: Option<&str>,
-    report_types: &[String],
-) -> Result<Vec<CninfoReportCandidate>> {
-    let resolved_org = resolve_org_id(code, org_id).await?;
-    let column = cninfo_column_for_code(code);
-    let stock_param = format!("{},{}", code, resolved_org);
-    let client = http_client()?;
-
-    let mut allowed: Vec<&'static str> = Vec::new();
-    let mut cats: Vec<&'static str> = Vec::new();
-    for rt in report_types {
-        match rt.trim() {
-            "annual" => {
-                if !allowed.contains(&"annual") {
-                    allowed.push("annual");
-                    if let Some(c) = report_type_to_cninfo_category("annual") {
-                        cats.push(c);
-                    }
-                }
-            }
-            "semi_annual" => {
-                if !allowed.contains(&"semi_annual") {
-                    allowed.push("semi_annual");
-                    if let Some(c) = report_type_to_cninfo_category("semi_annual") {
-                        cats.push(c);
-                    }
-                }
-            }
-            "q1" => {
-                if !allowed.contains(&"q1") {
-                    allowed.push("q1");
-                    if let Some(c) = report_type_to_cninfo_category("q1") {
-                        cats.push(c);
-                    }
-                }
-            }
-            "q3" => {
-                if !allowed.contains(&"q3") {
-                    allowed.push("q3");
-                    if let Some(c) = report_type_to_cninfo_category("q3") {
-                        cats.push(c);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    if allowed.is_empty() {
-        allowed.push("annual");
-        cats.push("category_ndbg_szsh");
-    }
-    let category_param = format!("{};", cats.join(";"));
+    org_id: &str,
+    column: &str,
+    category_param: &str,
+) -> Result<Vec<(String, String, String, Option<i64>)>> {
+    let stock_param = format!("{},{}", code, org_id);
     let mut raw_items = Vec::new();
 
     for page_num in 1..=5 {
@@ -551,7 +578,7 @@ pub async fn fetch_periodic_reports_online(
             ("pageSize", "30"),
             ("pageNum", page_str.as_str()),
             ("column", column),
-            ("category", category_param.as_str()),
+            ("category", category_param),
             ("plate", ""),
             ("seDate", ""),
             ("searchkey", ""),
@@ -598,7 +625,98 @@ pub async fn fetch_periodic_reports_online(
         }
     }
 
-    Ok(filter_periodic_report_candidates(raw_items, &allowed))
+    Ok(raw_items)
+}
+
+/// Fetch periodic reports from CNINFO, returning `(candidates, verified_org_id)`.
+/// Automatically self-heals stale/wrong cached `org_id` values when the initial query returns 0 rows.
+pub async fn fetch_periodic_reports_online_with_org(
+    code: &str,
+    org_id: Option<&str>,
+    report_types: &[String],
+) -> Result<(Vec<CninfoReportCandidate>, String)> {
+    let mut resolved_org = resolve_org_id(code, org_id).await?;
+    let column = cninfo_column_for_code(code);
+    let client = http_client()?;
+
+    let mut allowed: Vec<&'static str> = Vec::new();
+    let mut cats: Vec<&'static str> = Vec::new();
+    for rt in report_types {
+        match rt.trim() {
+            "annual" => {
+                if !allowed.contains(&"annual") {
+                    allowed.push("annual");
+                    if let Some(c) = report_type_to_cninfo_category("annual") {
+                        cats.push(c);
+                    }
+                }
+            }
+            "semi_annual" => {
+                if !allowed.contains(&"semi_annual") {
+                    allowed.push("semi_annual");
+                    if let Some(c) = report_type_to_cninfo_category("semi_annual") {
+                        cats.push(c);
+                    }
+                }
+            }
+            "q1" => {
+                if !allowed.contains(&"q1") {
+                    allowed.push("q1");
+                    if let Some(c) = report_type_to_cninfo_category("q1") {
+                        cats.push(c);
+                    }
+                }
+            }
+            "q3" => {
+                if !allowed.contains(&"q3") {
+                    allowed.push("q3");
+                    if let Some(c) = report_type_to_cninfo_category("q3") {
+                        cats.push(c);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if allowed.is_empty() {
+        allowed.push("annual");
+        cats.push("category_ndbg_szsh");
+    }
+    let category_param = format!("{};", cats.join(";"));
+
+    let mut raw_items =
+        query_cninfo_periodic_raw(&client, code, &resolved_org, column, &category_param).await?;
+
+    // Self-heal stale/wrong cached org_id by authoritatively re-resolving online
+    if raw_items.is_empty() && org_id.map(|s| !s.trim().is_empty()).unwrap_or(false) {
+        if let Ok(fresh_org) = resolve_org_id_online(code).await {
+            if fresh_org != resolved_org {
+                resolved_org = fresh_org;
+                raw_items = query_cninfo_periodic_raw(
+                    &client,
+                    code,
+                    &resolved_org,
+                    column,
+                    &category_param,
+                )
+                .await?;
+            }
+        }
+    }
+
+    Ok((
+        filter_periodic_report_candidates(raw_items, &allowed),
+        resolved_org,
+    ))
+}
+
+pub async fn fetch_periodic_reports_online(
+    code: &str,
+    org_id: Option<&str>,
+    report_types: &[String],
+) -> Result<Vec<CninfoReportCandidate>> {
+    let (candidates, _) = fetch_periodic_reports_online_with_org(code, org_id, report_types).await?;
+    Ok(candidates)
 }
 
 pub async fn fetch_annual_reports_online(
@@ -641,16 +759,14 @@ pub async fn fetch_annual_reports(
     Ok(candidates)
 }
 
-pub async fn fetch_major_events_for_company(
+async fn query_major_events_once(
+    client: &Client,
     company_id: &str,
     code: &str,
-    org_id: Option<&str>,
-) -> Result<Vec<MajorEvent>> {
-    let resolved_org = resolve_org_id(code, org_id).await?;
-    let column = cninfo_column_for_code(code);
-    let stock_param = format!("{},{}", code, resolved_org);
-    let client = http_client()?;
-
+    org_id: &str,
+    column: &str,
+) -> Vec<MajorEvent> {
+    let stock_param = format!("{},{}", code, org_id);
     let categories = [
         ("category_ndbg_szsh;", "annual_report"),
         ("category_yjygjxz_szsh;", "earnings_forecast"),
@@ -677,7 +793,10 @@ pub async fn fetch_major_events_for_company(
         let resp = client
             .post("https://www.cninfo.com.cn/new/hisAnnouncement/query")
             .header("Origin", "https://www.cninfo.com.cn")
-            .header("Referer", "https://www.cninfo.com.cn/new/commonUrl/pageOfSearch?url=disclosure/list/search")
+            .header(
+                "Referer",
+                "https://www.cninfo.com.cn/new/commonUrl/pageOfSearch?url=disclosure/list/search",
+            )
             .form(&form)
             .send()
             .await;
@@ -706,6 +825,27 @@ pub async fn fetch_major_events_for_company(
                 fiscal_year: fy,
                 is_read: false,
             });
+        }
+    }
+    out
+}
+
+pub async fn fetch_major_events_for_company(
+    company_id: &str,
+    code: &str,
+    org_id: Option<&str>,
+) -> Result<Vec<MajorEvent>> {
+    let mut resolved_org = resolve_org_id(code, org_id).await?;
+    let column = cninfo_column_for_code(code);
+    let client = http_client()?;
+
+    let mut out = query_major_events_once(&client, company_id, code, &resolved_org, column).await;
+    if out.is_empty() && org_id.map(|s| !s.trim().is_empty()).unwrap_or(false) {
+        if let Ok(fresh_org) = resolve_org_id_online(code).await {
+            if fresh_org != resolved_org {
+                resolved_org = fresh_org;
+                out = query_major_events_once(&client, company_id, code, &resolved_org, column).await;
+            }
         }
     }
 

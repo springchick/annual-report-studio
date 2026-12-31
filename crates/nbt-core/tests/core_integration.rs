@@ -7,7 +7,8 @@ use nbt_core::export::finpack::{export_finpack, import_finpack};
 use nbt_core::export::xlsx::export_company_xlsx;
 use nbt_core::llm::{format_metrics_context_summary, resolve_playbook_search_query};
 use nbt_core::market::cninfo::{
-    filter_annual_report_candidates, filter_periodic_report_candidates, search_stocks_local,
+    filter_annual_report_candidates, filter_periodic_report_candidates, repair_builtin_org_ids,
+    search_stocks_local,
 };
 use nbt_core::market::valuation::{
     compute_metric_summary, compute_static_dividend_yield, compute_ttm_dividend_yield,
@@ -49,6 +50,33 @@ fn test_cninfo_filtering_and_revision_preference() {
     assert!(filtered[0].is_revised);
     assert_eq!(filtered[1].fiscal_year, 2023);
     assert_eq!(filtered[1].announcement_id, "6");
+
+    // Zijin Mining real CNINFO titles: 2024 official typo "2024年年报报告" + H-share filing noise
+    let zijin_raw = vec![
+        ("10".to_string(), "紫金矿业集团股份有限公司2025年年度报告".to_string(), "finalpage/2026-03-21/10.PDF".to_string(), Some(1774051200000)),
+        ("11".to_string(), "紫金矿业集团股份有限公司2024年年报报告".to_string(), "finalpage/2025-03-22/11.PDF".to_string(), Some(1742601600000)),
+        ("12".to_string(), "紫金矿业H股市场公告-2021年年度报告".to_string(), "finalpage/2022-04-26/12.PDF".to_string(), Some(1650931200000)),
+    ];
+    let zijin = filter_annual_report_candidates(zijin_raw);
+    assert_eq!(zijin.len(), 2);
+    assert_eq!(zijin[0].fiscal_year, 2025);
+    assert_eq!(zijin[1].fiscal_year, 2024);
+    assert_eq!(zijin[1].announcement_id, "11");
+
+    // Stale guessed orgId should be repaired automatically by repair_builtin_org_ids
+    let conn = open_in_memory().expect("open in-memory db");
+    let _ = search_stocks_local(&conn, "zjky", 5).expect("seed");
+    conn.execute(
+        "UPDATE companies SET org_id = 'gssh0601899' WHERE code = '601899'",
+        [],
+    )
+    .unwrap();
+    let fixed = repair_builtin_org_ids(&conn).unwrap();
+    assert!(fixed >= 1);
+    let repaired_org: String = conn
+        .query_row("SELECT org_id FROM companies WHERE code = '601899'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(repaired_org, "9900004143");
 }
 
 #[test]
