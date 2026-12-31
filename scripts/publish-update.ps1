@@ -1,6 +1,6 @@
 ﻿param(
     [string]$BaseUrl = "http://127.0.0.1:8787",
-    [string]$Notes = "年报通 v0.3.4：`n- 专属安装/更新器视觉升级：替换默认 NSIS 图标与旧版蓝色圆球，定制年报通品牌窗口图标、页眉横幅、黑曜石侧边栏与底部版权文案`n- 修复更新清单编码：强制生成无 BOM 的标准 UTF-8 latest.json，兼容各版本 Windows PowerShell 发布`n- 同步包含 v0.3.3 无边框一体化标题栏、自适应窗口缩放与启动更新弹窗",
+    [string]$Notes = "年报通 v0.3.5：`n- 全黑曜石暗黑安装/更新器：通过 Windows 原生暗黑标题栏、黑曜石页面底色与暗黑控件样式，彻底告别刺眼白底安装窗口`n- 3× 高清 HiDPI 品牌横幅与微软雅黑字体：高分屏与 125%/150% 缩放下文字与图标锐利清晰、告别模糊宋体",
     [string]$KeyPath = ".updater-keys\nianbaotong.key",
     [string]$KeyPassword = "",
     [switch]$SkipBuild
